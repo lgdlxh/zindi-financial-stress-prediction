@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data / competition files — never commit official data or submissions
+*.csv
+*.parquet
+*.feather
+*.pkl
+*.joblib
+*.zip
+data/
+outputs/
+submissions/
+
+# Local / OS
+.DS_Store
+Thumbs.db
+.env
