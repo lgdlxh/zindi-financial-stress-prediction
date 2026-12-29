@@ -1,139 +1,169 @@
 # Zindi · Financial Stress Prediction
 
-**财务压力概率预测 · 赛后复盘**  
+**Probability prediction of financial stress · post-competition case study**  
 `Zindi` · `tabular` · `probability` · `validation design`
 
-> 一句话：在标注批次少、公开榜噪声大的表格概率预测赛里，用「结构 probit 基线 → 有限队列边际概率 → 交易残差修正」的路线，把 public score 做到 **0.7445**；队伍公开榜最高 **0.7464**（快照第 4 名）。最终锁榜提交选的是本地验证更稳的 **CX22 + B38**。
+> One-line summary: in a tabular probability competition with few labeled batches and a noisy public leaderboard, a **structural probit baseline → finite-cohort marginal probability → transaction residual correction** route reached a personal public score of **0.7445**; the team's best public score was **0.7464** (public leaderboard #4 snapshot). The final locked submission chose **CX22 + B38**, the pair that was more stable on local validation.
 
 ![status](https://img.shields.io/badge/Zindi-Financial%20Stress%20Prediction-2f6f4e) ![public](https://img.shields.io/badge/public%20LB-0.7445-1f6feb) ![team best](https://img.shields.io/badge/team%20best-0.7464-8957e5)
 
+[**English**](README.md) · [简体中文](README.zh-CN.md)
+
 ---
 
-## 1. 赛题与评测
+## 1. Task and evaluation
 
-| 项目 | 内容 |
+| Item | Content |
 |---|---|
-| 平台 | Zindi |
-| 任务 | 为每个对象输出「财务压力」的概率（0–1） |
-| 指标 | 复合分：0.6 × (1 − LogLoss / 0.595) + 0.4 × ROC AUC |
-| 时间线 | 2026-12-28 05:29（UTC+8）上传截止，05:59 锁定私榜选择 |
-| 最终成绩 | 两件入选提交取私榜较高者（公开榜快照：队伍第 4） |
+| Platform | Zindi |
+| Task | Output a probability (0–1) of financial stress for each entity |
+| Metric | Composite score: 0.6 × (1 − LogLoss / 0.595) + 0.4 × ROC AUC |
+| Timeline | Upload deadline 2026-12-28 05:29 (UTC+8); private-leaderboard lock at 05:59 |
+| Final result | Higher private score of the two selected submissions (public snapshot: team #4) |
 
-**规则里最影响建模的两条：**
+**The two rules that shaped modeling most:**
 
-1. 必须提交 **raw、未四舍五入的概率**；不允许把值截断到 0.99999、也不允许用阈值把排名「推」上去。
-2. 官方会做代码审查：要求**可复现**；top 10 在 48 小时内响应、赛中抽查 24 小时内响应。
+1. Submissions must be **raw, unrounded probabilities**; clipping to 0.99999 or using thresholds to push rankings is not allowed.
+2. Organizers perform code review and require **reproducibility**; top-10 teams must respond within 48 hours, and spot checks during the competition require a response within 24 hours.
 
-> 官方数据、预测文件、提交记录不在此仓库发布。
+> Official data, prediction files, and submission records are not published in this repository.
 
 ---
 
-## 2. 方法脉络
+## 2. Method
 
-### 2.1 七因子结构基线
+```mermaid
+flowchart LR
+    A["Seven-factor structural baseline"] --> B["CX22: structural probit × finite-cohort marginal probability"]
+    B --> C["CX24: transaction residual correction"]
+    C --> D["CX25: weighted ensemble candidate (not submitted)"]
+    B --> E["B38: second candidate line"]
+    B --> F["Final lock: CX22 + B38"]
+    E --> F
+```
 
-先把领域直觉写成 7 个可解释的因子，搭一个稳定的结构基线（本地验证约 0.7405）。这一步的目的不是冲榜，而是得到一个**不容易被公榜带偏**的参照系。
+### 2.1 Seven-factor structural baseline
 
-### 2.2 CX22 · 结构 probit × 有限队列边际概率
+Turn domain intuition into 7 interpretable factors and build a stable structural baseline (local validation ≈ 0.7405). The purpose is not to chase the leaderboard but to create a reference point that is **not easily pulled off course by the public leaderboard**.
 
-- 把七因子结构写成一个 **probit 潜变量模型**；
-- 对同一个 **cohort** 做**有限队列边际化**（finite-cohort marginal probability）：不是独立地给每个人打分，而是在队列层面把潜变量分布积分掉，再取边际概率；
-- 关键点：把「同批次的人会受同一环境冲击」这件事显式建模，而不是当成独立同分布。
+### 2.2 CX22 · structural probit × finite-cohort marginal probability
 
-→ Public **0.744516339**（提交 id `oE2hRmoj`），最终入选。
+- Write the seven-factor structure as a **probit latent-variable model**;
+- Apply **finite-cohort marginalization** within the same **cohort**: rather than scoring each entity independently, integrate out the latent distribution at cohort level and take marginal probabilities;
+- Key point: explicitly model that entities in the same batch share environmental shocks instead of treating them as i.i.d.
 
-### 2.3 CX24 · 交易残差修正
+→ Public **0.744516339** (submission id `oE2hRmoj`), selected for the final lock.
 
-不推翻结构模型，只在**残差层**加一个由交易行为特征驱动的修正项：
+### 2.3 CX24 · transaction residual correction
 
-- 修正项的参数只在训练折（train fold）上选；
-- 与结构模型相加，输出仍是 raw probability。
+Do not replace the structural model; add a residual-layer correction driven by transaction-behavior features:
 
-→ Public **0.744567776**（提交 id `HHTAwAo7`）。
+- Parameters of the correction are selected only on training folds;
+- Added to the structural model, still producing raw probabilities.
 
-### 2.4 CX25 · 集成候选
+→ Public **0.744567776** (submission id `HHTAwAo7`).
 
-> 0.75 × CX24 校正 + 0.10 × history learner + 0.10 × count learner + 0.15 × soft-selected channel correction
+### 2.4 CX25 · ensemble candidate
 
-- 本地四套验证：month **0.740728905** / forward **0.741695476** / customer **0.740650252** / dual **0.740639796**；
-- 相对 CX24 的改进只有 ~1e-5，**小于不确定性**；6 个 paired-month split 赢 5 个；
-- CX25 与 CX24 的修正项相关系数约 **0.982** → 两个不能同时占两个提交槽。
+> 0.75 × CX24 correction + 0.10 × history learner + 0.10 × count learner + 0.15 × soft-selected channel correction
 
-（CX25 为候选，未确认提交，因此没有 public 成绩。）
+- Local validation on four views: month **0.740728905** / forward **0.741695476** / customer **0.740650252** / dual **0.740639796**;
+- Improvement over CX24 is only ~1e-5, **smaller than uncertainty**; wins 5 of 6 paired-month splits;
+- Correlation between CX25 and CX24 corrections is ~**0.982** → the two cannot occupy two submission slots together.
 
-### 2.5 B38 · 最后一条候选线
+(CX25 remained a candidate and was not confirmed as submitted, so it has no public score.)
 
-在 B26 / B38 两条候选之间，依据本地多视角验证选了 **B38**：
+### 2.5 B38 · the final candidate line
 
-| 候选 | Public Score | Log Loss | ROC AUC |
-|---|---|---|---|
+Between B26 and B38, local multi-view validation chose **B38**:
+
+| Candidate | Public Score | Log Loss | ROC AUC |
+|---|---:|---:|---:|
 | B26 | 0.744564261 | — | — |
-| **B38**（入选） | **0.744531909** | 0.223698404 | 0.925275332 |
+| **B38** (selected) | **0.744531909** | 0.223698404 | 0.925275332 |
 
-B38 在 5 类聚合验证上比 B26 好约 2.4e-5–5.8e-5，但 6 个 two-month split 只赢 4 个、客户重采样区间跨 0 —— 所以只是一个**弱偏好**，不说成「更好」。
+B38 beats B26 by about 2.4e-5–5.8e-5 on five aggregate validation views, but wins only 4 of 6 two-month splits and the customer-resampling interval crosses 0 — so this is only a **weak preference**, not a claim that it is "better".
 
-**最终锁榜：CX22 + B38。**
+**Final lock: CX22 + B38.**
 
 ---
 
-## 3. 本地验证设计（这次比赛最值钱的部分）
+## 3. Local validation design (the most valuable part of this competition)
 
-同一份数据只有 4 个带标签的批次，很容易「越验越好」。所以用了四把尺子交叉看：
+The same data contains only four labeled batches, so it is easy to "validate yourself into overfitting". Four rulers were used together:
 
-| 验证视角 | 隔离什么 | 防的是什么 |
+| Validation view | What it isolates | What it guards against |
 |---|---|---|
-| `month` holdout | 留出月份 | 时间外推 |
-| `forward` holdout | 只留出最后时段 | 真实上线时的「未来」 |
-| `customer` holdout | 留出客户 | 同一客户的其他记录泄漏 |
-| `dual` holdout | 同时隔离客户 + 月份 | 最严格的双隔离 |
+| `month` holdout | Hold out months | Temporal extrapolation |
+| `forward` holdout | Hold out only the final period | The real "future" at deployment |
+| `customer` holdout | Hold out customers | Leakage from other records of the same customer |
+| `dual` holdout | Hold out customers + months together | Strictest double isolation |
 
-补充：
-- **two-month train/val splits**（6 组）看方向一致性；
-- **customer resampling / bootstrap** 看差异是否真的跨过 0；
-- 所有修正项、集成权重、特征选择都只在训练折内完成。
+Additional checks:
+- **Two-month train/val splits** (6 pairs) test directional consistency;
+- **Customer resampling / bootstrap** checks whether differences really cross 0;
+- All corrections, ensemble weights, and feature selection are done only inside training folds.
 
 ---
 
-## 4. 结果总表
+## 4. Results summary
 
-| 轮次 | 核心改动 | Public Score | 备注 |
+| Round | Core change | Public Score | Note |
 |---|---|---:|---|
-| 结构基线 | 七因子结构模型 | ~0.7405（本地） | 参照系 |
-| C05 → C10 | 特征与结构迭代 | 0.745313235 | C10 本地验证明显回撤 → **公榜涨 ≠ 真提升** |
-| DSH / DSH2 | 公开分导向的残差模型 | **0.746437473** | 队伍公开榜最高（快照第 4）；但本地 hold-month / forward 仅 0.7357 / 0.7340，且系数看过公榜 |
-| CX18 | — | 0.745772765 | 历史轮次 |
-| CX21 | — | 0.744196280 | 本地看着好，公榜一般 |
-| **CX22** | 结构 probit 有限队列边际概率 | **0.744516339** | **最终入选** |
-| CX24 | CX22 + 交易残差修正 | 0.744567776 | 与 CX22 同源，不一起用 |
-| CX25 | 加权集成（候选） | — | 未提交 |
-| B26 | 候选 | 0.744564261 | 本地略逊 B38 |
-| **B38** | 候选 | 0.744531909 | **最终入选**，与 CX22 配对 |
+| Structural baseline | Seven-factor structural model | ~0.7405 (local) | Reference point |
+| C05 → C10 | Feature and structure iterations | 0.745313235 | C10 local validation dropped notably → **public up ≠ real improvement** |
+| DSH / DSH2 | Public-score-oriented residual model | **0.746437473** | Team's best public score (snapshot #4); but local hold-month / forward only 0.7357 / 0.7340, and coefficients saw the public leaderboard |
+| CX18 | — | 0.745772765 | Historical round |
+| CX21 | — | 0.744196280 | Looked good locally, ordinary on public |
+| **CX22** | Structural probit finite-cohort marginal probability | **0.744516339** | **Selected for final lock** |
+| CX24 | CX22 + transaction residual correction | 0.744567776 | Same source as CX22; do not use together |
+| CX25 | Weighted ensemble (candidate) | — | Not submitted |
+| B26 | Candidate | 0.744564261 | Locally slightly worse than B38 |
+| **B38** | Candidate | 0.744531909 | **Selected**, paired with CX22 |
 
-公开榜快照：SaB TEAM 第 4，**0.746437473**；距第 3 名 0.002607615。公开分不代表私榜。
-
----
-
-## 5. 这次比赛的几个结论
-
-1. **公榜是低信噪比信号。** C10 和 DSH 都出现了「公榜涨、本地跌」；拿公榜当验证集选系数，到 code review 环节就是风险。
-2. **1e-5 级别的提升要用配对检验说话。** 方向一致性（6 组 split 赢几组）比单点数值更有意义。
-3. **相关性决定组合。** CX24/CX25 的修正相关 0.982，放两个槽等于下一注；最后选了不同来源的 CX22 + B38。
-4. **合规要从一开始设计。** raw probability、不截断、不取整、保留可复现的 review 包——不是赛后补材料。
+Public leaderboard snapshot: SaB TEAM #4, **0.746437473**; 0.002607615 behind #3. Public score does not represent the private leaderboard.
 
 ---
 
-## 6. 仓库说明
+## 5. Design Decisions
 
-- 本仓库是**赛后方法复盘（case study）**：问题设定、模型思路、验证设计与公开成绩。
-- **不含**官方数据、预测文件、提交文件；**当前不含实现代码**，先发布方法层复盘。
-- 文中所有分数都是当时榜单/训练时的快照，不是对私榜结果的预测。
+- **Use structural probit as the backbone, not a black-box stack.** With few labeled batches, an interpretable latent-variable structure is easier to sanity-check and less likely to be driven by leaderboard noise.
+- **Model the cohort, not independent rows.** Finite-cohort marginalization explicitly integrates a shared latent environment, matching the data-generating process of same-batch entities.
+- **Four validation views instead of one holdout.** Month, forward, customer, and dual holdouts probe temporal and identity leakage from different angles.
+- **Prefer paired splits over single-point gains.** A 1e-5 difference is only trusted when it wins most paired splits and survives customer bootstrap.
+- **Select submissions by robustness, not by public maximum.** DSH reached 0.7464 publicly but had weaker local holdout/forward scores and coefficients that had seen the public leaderboard; the final lock chose CX22 + B38.
+- **Compliance from the start.** Raw probabilities, no clipping/rounding, and a reproducible review package were requirements during modeling, not after-the-fact paperwork.
 
-## 7. 联系
+---
 
-- **李叙翰 / Xuhan Li** · 南方科技大学 2026 级 · 树礼书院 · 深圳
+## 6. Failed experiments and lessons
+
+- **C10: public up, local down.** Public reached 0.7453 while local validation retreated clearly — a direct example that the public leaderboard is a low-signal validation set.
+- **DSH / DSH2: public-best, locally fragile.** Public 0.7464 was the team's best, but local hold-month / forward were only 0.7357 / 0.7340 and coefficients had looked at the public leaderboard. The score was not selected for the final lock.
+- **CX21: looked good locally, ordinary publicly.** Another reminder that local validation must be paired with a stable protocol.
+- **CX25: improvement smaller than uncertainty.** Its edge over CX24 (~1e-5) was below uncertainty, and the correction correlation was 0.982, so putting CX24 and CX25 in two slots would be one bet, not two.
+- **B38 vs B26 is a weak preference.** Wins 4 of 6 splits and the bootstrap interval crosses 0; reported as a weak preference rather than a definitive improvement.
+
+---
+
+## 7. My contributions and team boundary
+
+This repository is a post-competition **methods case study** documenting the modeling and validation work I did within **SaB TEAM**. The team's best public score of **0.7464** (DSH/DSH2, public #4 snapshot) is a team-level result and is **not** claimed as my individual score; my recorded public score is **0.7445** (CX22). The final lock **CX22 + B38**, the four-view validation design, and the lessons above are documented here because they show how the team made decisions under a noisy leaderboard. The repository contains no official data, prediction files, or submission files; it currently contains no implementation code and is a method-layer case study.
+
+---
+
+## 8. Repository note
+
+- This is a **post-competition case study**: problem setting, model ideas, validation design, and public scores.
+- It does **not** include official data, prediction files, or submission files; it currently has no implementation code — method-layer review first.
+- All scores are snapshots from the leaderboard/training time, not predictions of private-leaderboard results.
+
+## 9. Contact
+
+- **Xuhan Li / 李叙翰** · SUSTech Class of 2026 · Shuli College · Shenzhen
 - Email: [2129210062@qq.com](mailto:2129210062@qq.com)
 - GitHub: [@lgdlxh](https://github.com/lgdlxh)
 
 ---
 
-*把真实赛题做成可复现的东西。*
+*Turning real competition problems into reproducible work.*
