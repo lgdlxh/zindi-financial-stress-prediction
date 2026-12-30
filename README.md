@@ -160,7 +160,7 @@ This repository is a post-competition **methods case study** documenting the mod
 
 ## 9. Contact
 
-- **Xuhan Li / 李叙翰** · SUSTech Class of 2026 · Shuli College · Shenzhen
+- **Xuhan Li / 李叙翰** · SUSTech undergraduate, enrolled in 2026 · Shuli College · Shenzhen
 - Email: [2129210062@qq.com](mailto:2129210062@qq.com)
 - GitHub: [@lgdlxh](https://github.com/lgdlxh)
 
